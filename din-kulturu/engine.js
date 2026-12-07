@@ -1,0 +1,24 @@
+function seeded(seed){let s=seed>>>0;return()=>((s=(Math.imul(s,1664525)+1013904223)>>>0)/4294967296);}
+function shuffled(arr,r){let out=[...arr];for(let i=out.length-1;i>0;i--){let j=Math.floor(r()*(i+1));[out[i],out[j]]=[out[j],out[i]];}return out;}
+function initial(m,tier,seed){return {version:1,id:m.id,tier,seed,picked:null,placements:{},chosen:[],order:[],step:0,storyAnswers:[],storyReady:false,feedback:'',positive:false,attempts:0,hints:0,puzzleDone:false,reasonChoice:null,success:false,tab:'learn'};}
+function evaluate(m,s){if(['match','classify'].includes(m.kind)){if(m.items.some((_,i)=>s.placements[i]===undefined))return {ok:false,text:'Henüz yerleşmeyen kartlar var. Her kartı bir hedefe gönder; fikrini değiştirirsen kartı yeniden seçebilirsin.'};const bad=m.items.findIndex((x,i)=>s.placements[i]!==x[1]);return bad<0?{ok:true,text:m.explain}:{ok:false,text:'“'+m.items[bad][0]+'” kartının konumunu yeniden düşün. Konu kartındaki tanım ile seçtiğin hedef uyuşuyor mu?'};}
+ if(m.kind==='select'){const bad=m.items.some((x,i)=>s.chosen.includes(i)!==x[1]);return {ok:!bad,text:bad?'Seçilenler arasında uygun olmayan ya da henüz seçilmeyen bir doğru kart var. Hepsini aynı ölçütle incele; yardım gerekirse konu kartına dön.':m.explain};}
+ if(m.kind==='order'){const ok=s.order.length===m.items.length&&s.order.every((v,i)=>v===i);return {ok,text:ok?m.explain:s.order.length<m.items.length?'Bütün parçaları yola ekle. Önce–sonra ilişkisini düşün; son parçayı geri alabilirsin.':'Sırada bir ilişki karıştı. Geri alarak düzenle veya konu kartındaki sırayı yeniden incele.'};}
+ if(m.kind==='story'){const ok=s.storyAnswers.length===m.items.length&&s.storyAnswers.every((x,i)=>x===m.items[i].c);return {ok,text:ok?m.explain:'Öyküdeki karar adımlarını tamamla.'};}
+ return {ok:false,text:'Görev türü tanınmadı.'};}
+function reduce(m,state,a){const s=structuredClone(state);if(s.success&&a.type!=='tab')return s;const valid=i=>Number.isInteger(i)&&i>=0&&i<m.items.length;switch(a.type){
+ case'tab':if(['learn','play'].includes(a.value))s.tab=a.value;return s;
+ case'pick':if(valid(a.i))s.picked=a.i;break;
+ case'place':if(s.picked===null||!valid(s.picked)||!Number.isInteger(a.target)||a.target<0||a.target>=m.targets.length)return s;s.placements[s.picked]=a.target;s.picked=null;break;
+ case'toggle':if(!valid(a.i))return s;s.chosen=s.chosen.includes(a.i)?s.chosen.filter(v=>v!==a.i):[...s.chosen,a.i];break;
+ case'append':if(!valid(a.i)||s.order.includes(a.i))return s;s.order.push(a.i);break;
+ case'undo':s.order.pop();break;
+ case'hint':s.hints++;s.feedback='Konu kartındaki anahtar kavramları ve “Karıştırma” kutusunu incele. Eşleştirmede anlamı, sıralamada önce–sonra ilişkisini, senaryoda ise davranışın nedenini düşün.';s.positive=false;return s;
+ case'story':{if(s.storyReady||s.step>=m.items.length)return s;const q=m.items[s.step];if(!Number.isInteger(a.i)||a.i<0||a.i>=q.a.length)return s;s.attempts++;s.storyReady=a.i===q.c;s.feedback=q.why+(s.storyReady?'':' Başka bir yol seçebilirsin.');s.positive=s.storyReady;if(s.storyReady)s.storyAnswers.push(a.i);return s;}
+ case'next-story':if(!s.storyReady)return s;s.step++;s.storyReady=false;s.feedback='';if(s.step===m.items.length){s.puzzleDone=true;s.feedback=m.explain;s.positive=true;if(s.tier<2)s.success=true;}return s;
+ case'check':{const r=evaluate(m,s);s.attempts++;s.feedback=r.text;s.positive=r.ok;if(r.ok){s.puzzleDone=true;if(s.tier<2)s.success=true;}return s;}
+ case'reason':if(!s.puzzleDone||s.tier!==2)return s;if(!Number.isInteger(a.i)||a.i<0||a.i>=m.reason[1].length)return s;s.reasonChoice=a.i;s.attempts++;s.success=a.i===m.reason[2];s.positive=s.success;s.feedback=s.success?m.explain+' Gerekçeyi de doğru kurdun.':'Gerekçe henüz kavramla uyuşmuyor. Açıklamayı tekrar okuyup başka bir gerekçe seçebilirsin.';return s;
+ default:return s;
+ }s.feedback='';s.positive=false;return s;}
+function stars(s){const base=s.storyAnswers.length||1;return s.success?Math.max(1,3-Number(s.attempts>base+(s.tier===2?1:0))-Number(s.hints>0)):0;}
+function validState(s,m){return s&&s.version===1&&s.id===m.id&&[0,1,2].includes(s.tier)&&Number.isSafeInteger(s.seed)&&['learn','play'].includes(s.tab)&&Array.isArray(s.chosen)&&Array.isArray(s.order)&&Array.isArray(s.storyAnswers)&&s.dials===undefined&&s.placements&&typeof s.placements==='object'&&s.chosen.every(n=>Number.isInteger(n)&&n>=0&&n<m.items.length)&&s.order.every(n=>Number.isInteger(n)&&n>=0&&n<m.items.length)&&new Set(s.order).size===s.order.length&&Object.entries(s.placements).every(([i,v])=>Number.isInteger(+i)&&+i>=0&&+i<m.items.length&&Number.isInteger(v)&&v>=0&&v<(m.targets?.length||0))&&Number.isInteger(s.step)&&s.step>=0&&s.step<=m.items.length&&Number.isInteger(s.attempts)&&s.attempts>=0&&Number.isInteger(s.hints)&&s.hints>=0&&typeof s.success==='boolean'&&typeof s.puzzleDone==='boolean'&&typeof s.storyReady==='boolean'&&typeof s.feedback==='string';}

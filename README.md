@@ -2,7 +2,7 @@
 
 6. sınıf ilk dönem için Türkçe öğrenme oyunları. Statik HTML; sunucu, API, üyelik veya ücretli hizmet gerektirmez.
 
-**Site:** https://mafiaboytr.github.io/ogrenme-lunaparki/
+**Site:** https://mys86.github.io/ogrenme-lunaparki/
 
 - `index.html`: iki oyuna giriş sayfası.
 - `matematik.html`: Kıvılcım Lunaparkı, 36 matematik görevi, üç seviye.
